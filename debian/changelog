@@ -1,0 +1,6 @@
+oblio-installer (0.1) oblio-dev; urgency=medium
+
+  * First version: installs Oblio from its USB stick, on a whole disk, in its
+    free space next to another system, or on partitions you pick.
+
+ -- tudorblank <118472364+tudorblank@users.noreply.github.com>  Sun, 20 Dec 2026 11:41:59 +0000

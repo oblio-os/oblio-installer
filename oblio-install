@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Installs Oblio from its USB stick onto a disk.
+#   oblio-install                    asks every question; nothing is changed before the last one
+#   oblio-install --answers FILE     every choice from FILE (the names in choices.sh), no questions.
+#                                    ERASES the disk the file names.
+set -Euo pipefail
+
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# shellcheck source=choices.sh
+source "$here/choices.sh"
+# shellcheck source=engine.sh
+source "$here/engine.sh"
+
+[[ $# == 0 || ( $# == 2 && $1 == --answers && -r $2 ) ]] || { sed -n '4,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[[ $EUID == 0 ]] || { echo "run as root: sudo oblio-install" >&2; exit 1; }
+# in mounts of its own: otherwise every running service keeps a copy of them, and the encrypted disk can't be closed
+if [[ -z ${OBLIO_OWN_MOUNTS:-} ]]; then
+    # and closing a laptop's lid doesn't put it to sleep halfway
+    exec env OBLIO_OWN_MOUNTS=1 systemd-inhibit --what=handle-lid-switch:sleep --who="Oblio installer" --why="installing" \
+        unshare --mount --propagation private "$0" "$@"
+fi
+
+if [[ $# == 2 ]]; then
+    # shellcheck disable=SC1090
+    source "$2" || exit 2
+else
+    [[ -d /sys/firmware/efi ]] || die "this computer didn't start in UEFI mode, which Oblio needs (see its firmware settings)"
+    for f in "$here"/screens/*.sh; do
+        # shellcheck disable=SC1090
+        source "$f"
+    done
+    release_disk
+    ask_everything
+fi
+
+# however it ends, the disk is let go of
+ended() {
+    local rc=$?
+    trap - EXIT
+    (( rc == 0 )) && return
+    # shellcheck disable=SC2154  # engine.sh
+    printf '\e[1;31merror:\e[0m stopped at "%s". Oblio is not installed. Details: %s\n' "$step" "$log" >&2
+    likely_reason >&2
+    echo "To try again: oblio-install" >&2
+    release_disk || true
+    exit "$rc"
+}
+trap ended EXIT
+set -e
+exec 3>&1 4>&2 > >(tee "$log") 2>&1
+run_install
+msg "Oblio is installed"
+exec >&3 2>&4 3>&- 4>&-
+if [[ $# == 0 ]]; then
+    show_done
+else
+    (( ${#missing_parts[@]} == 0 )) || echo "couldn't be added: ${missing_parts[*]}"
+    [[ -z $mok_code ]] || echo "code for the blue screen after the restart (Enroll MOK), for NVIDIA's driver: $mok_code"
+fi

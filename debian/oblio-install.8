@@ -1,0 +1,21 @@
+.TH OBLIO-INSTALL 8 2026-12-20 Oblio
+.SH NAME
+oblio-install \- install Oblio from its USB stick onto a disk
+.SH SYNOPSIS
+.B oblio-install
+.br
+.B oblio-install \-\-answers
+.I FILE
+.SH DESCRIPTION
+Asks every question first, shows a summary, and changes nothing before the
+disk's name has been typed. Esc goes back, Ctrl+C asks whether to quit.
+.SH OPTIONS
+.TP
+.BI \-\-answers " FILE"
+Takes every choice from
+.I FILE
+and asks nothing. This erases the disk the file names. The names are at the
+top of
+.IR /usr/lib/oblio-installer/choices.sh .
+.SH FILES
+.I /var/log/oblio-install.log

@@ -1,0 +1,6 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+execute_after_dh_install:
+	install -Dm644 stick/autostart.sh debian/oblio-installer/etc/profile.d/oblio-installer.sh

@@ -1,0 +1,4 @@
+oblio-install usr/lib/oblio-installer
+choices.sh usr/lib/oblio-installer
+engine.sh usr/lib/oblio-installer
+screens usr/lib/oblio-installer

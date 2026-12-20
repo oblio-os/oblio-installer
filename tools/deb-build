@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds a Debian source folder's packages in a fresh Debian 13 container, then checks them with lintian:
+# any lintian error or warning fails the build.
+#   tools/deb-build [SOURCE-FOLDER]     (default: this repository) -> build/*.deb, build/*.lintian
+#
+# The container image is pinned by digest: every build starts from the same Debian. Everything else comes from
+# Debian's signed archive inside it. The source folder is mounted read-only and copied before building.
+
+set -euo pipefail
+
+image=debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+here=$(cd "$(dirname "$0")/.." && pwd)
+src=${1:-$here}; src=$(cd "$src" && pwd)
+out=$here/build
+mkdir -p "$out"
+find "$out" -maxdepth 1 -type f -delete     # only this build's files, so nothing old ends up in a release
+
+docker run --rm --network=host -v "$src:/src:ro" -v "$out:/out" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+    "$image" bash -euo pipefail -c '
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get -qq update
+    apt-get -qq install --no-install-recommends build-essential debhelper lintian >/dev/null
+    mkdir -p /tmp/b && cp -a /src /tmp/b/pkg && cd /tmp/b/pkg
+    dpkg-buildpackage -us -uc -b
+    cd /tmp/b
+    cp *.deb *.changes *.buildinfo /out/
+    chown "$HOST_UID:$HOST_GID" /out/*
+    # Any lintian error or warning fails the build. The one tag left out: lintian only knows the distribution names
+    # of Debian itself, so it flags oblio-dev in debian/changelog.
+    for c in *.changes; do
+        lintian --info --display-info --fail-on error,warning --suppress-tags bad-distribution-in-changes-file "$c" \
+            | tee "/out/${c%.changes}.lintian"
+        chown "$HOST_UID:$HOST_GID" "/out/${c%.changes}.lintian"
+    done'
+ls -1 "$out"
