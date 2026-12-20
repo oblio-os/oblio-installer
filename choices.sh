@@ -64,8 +64,23 @@ secure_boot_on() { [[ $(mokutil --sb-state 2>/dev/null) == *"SecureBoot enabled"
 
 # --- what isn't allowed: each prints what's wrong, or nothing ---
 
+# the disk this stick's system runs from. Ventoy puts a layer in between that lsblk doesn't show and that has no name in
+# /dev, so this follows the device numbers (like 254:0), layer by layer
+stick_disk() {
+    local number sys
+    number=$(findmnt -no MAJ:MIN /run/live/medium 2>/dev/null | tr -d " ") || return 0
+    while sys=$(readlink -e "/sys/dev/block/${number:-none}"); do
+        if [[ -e $sys/dm ]]; then
+            number=$(dmsetup deps -j "${number%:*}" -m "${number#*:}" | sed -n 's/.*: (\([0-9]*\), *\([0-9]*\)).*/\1:\2/p')
+        elif [[ -e $sys/partition ]]; then number=$(< "${sys%/*}/dev")
+        else echo "/dev/${sys##*/}"; return 0
+        fi
+    done
+}
+
 disk_problem() {
     if [[ ! -b $1 || $(lsblk -dno TYPE "$1") != disk ]]; then echo "$1 is not a disk"
+    elif [[ $1 -ef $(stick_disk) ]]; then echo "$1 is the USB stick Oblio is running from"
     elif [[ $(lsblk -dno RO "$1" | tr -d ' ') != 0 ]]; then echo "$1 is read-only"
     elif [[ -n $(lsblk -nro MOUNTPOINTS "$1" | tr -d '[:space:]') ]]; then echo "$1 is in use"
     fi

@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 Package: oblio-installer
 Architecture: all
 Depends: ${misc:Depends}, btrfs-progs, console-setup, cryptsetup-bin, curl,
- dosfstools, e2fsprogs, fdisk, gdisk, gum (>= 0.16), lvm2, mokutil,
+ dmsetup, dosfstools, e2fsprogs, fdisk, gdisk, gum (>= 0.16), lvm2, mokutil,
  network-manager, nvidia-detect, procps, rsync
 Description: Oblio's installer
  Puts Oblio on a computer's disk by copying the system its USB stick runs.

@@ -5,7 +5,10 @@
 
 online() { curl -fsI --max-time 6 "${OBLIO_NET_CHECK:-https://deb.debian.org}" >/dev/null 2>&1; }
 
-check_online() { ui spin --title "Checking the internet connection" -- bash -c "$(declare -f online); online"; }
+# the installer opens within seconds: first lets the network finish starting (a cable can take a while), at most 15 seconds
+check_online() {
+    ui spin --title "Checking the internet connection" -- bash -c "$(declare -f online); nm-online -s -q -t 15; online"
+}
 
 step_network() {
     local -a options

@@ -18,8 +18,9 @@ source "$here/engine.sh"
 # in mounts of its own: otherwise every running service keeps a copy of them, and the encrypted disk can't be closed
 if [[ -z ${OBLIO_OWN_MOUNTS:-} ]]; then
     # and closing a laptop's lid doesn't put it to sleep halfway
-    exec env OBLIO_OWN_MOUNTS=1 systemd-inhibit --what=handle-lid-switch:sleep --who="Oblio installer" --why="installing" \
-        unshare --mount --propagation private "$0" "$@"
+    # (quiet: systemd-inhibit adds a line of its own when something goes wrong)
+    exec env OBLIO_OWN_MOUNTS=1 SYSTEMD_LOG_LEVEL=crit systemd-inhibit --what=handle-lid-switch:sleep \
+        --who="Oblio installer" --why="installing" env -u SYSTEMD_LOG_LEVEL unshare --mount --propagation private "$0" "$@"
 fi
 
 if [[ $# == 2 ]]; then

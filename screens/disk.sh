@@ -6,12 +6,12 @@ disk_size() { lsblk -dno SIZE "$1" | tr -d ' '; }
 # "label|/dev/...": without the stick itself, and without things that only look like disks
 list_disks() {
     local stick device size model
-    stick=$(findmnt -no SOURCE /run/live/medium 2>/dev/null || true)
-    stick=$(lsblk -nso NAME,TYPE "$stick" 2>/dev/null | awk '$2 == "disk" {gsub(/[^a-zA-Z0-9]/, "", $1); print $1}')
+    stick=$(stick_disk)
     while read -r device; do
-        [[ ${device#/dev/} != "${stick:-none}" ]] || continue
+        [[ $device != "$stick" ]] || continue
         size=$(disk_size "$device") model=$(lsblk -dno MODEL "$device" | sed 's/|/ /g; s/ *$//')
         [[ $size != 0B ]] || continue
+        [[ $(lsblk -dno TRAN "$device") != usb ]] || model="${model:-unknown model}, on USB"
         echo "$device  $size  ${model:-unknown model}|$device"
     done < <(lsblk -dpno NAME,TYPE | awk '$2 == "disk" && $1 !~ /\/(zram|fd|ram)[0-9]|mmcblk[0-9]+(boot|rpmb)/ {print $1}')
 }
