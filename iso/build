@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds the installer's ISO in a fresh Debian 13 container, after tools/deb-build:
+#   iso/build      -> build/oblio-installer-VERSION-amd64.iso, with its package list and checksum
+#
+# What goes on it, all checked by apt against its publisher's signature:
+#   Debian 13, as it was on the release's date (snapshot.debian.org); for a version that isn't a date, as it is today
+#   Oblio's system packages, from Oblio's signed archive (channel oblio-dev)
+#   this repository's installer package, from build/
+#   gum, from the next Debian, as it was that day: it lives on the stick only
+#
+# Needs Docker, and a container allowed to mount (--privileged): the system being built needs /proc and friends.
+# Settings for the lab (testing only):
+#   OBLIO_ISO_ARCHIVE=URL OBLIO_ISO_ARCHIVE_KEY=FILE   another archive instead of Oblio's
+#   OBLIO_ISO_SERIAL=1        a serial console as well, for test machines
+#   OBLIO_ISO_CACHE=FOLDER    keep downloaded packages there between builds (doesn't change the result)
+#   OBLIO_ISO_OUT=FOLDER      where the ISO goes (default build/)
+#   OBLIO_ISO_DAY=YYYY-MM-DD  Debian as it was that day, instead of the release's
+
+set -euo pipefail
+
+image=debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+here=$(cd "$(dirname "$0")/.." && pwd)
+out=${OBLIO_ISO_OUT:-$here/build}
+version=$(sed -n '1s/^oblio-installer (\(.*\)).*/\1/p' "$here/debian/changelog")
+deb=$here/build/oblio-installer_${version}_all.deb
+[ -f "$deb" ] || { echo "iso/build: no $deb: run tools/deb-build first" >&2; exit 1; }
+
+# a release is named by its date: Debian as it was that day. Anything else is a test build, with Debian as it is now
+if [[ $version =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})$ ]]; then
+    day="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
+else
+    day=$(date -u +%F)
+fi
+day=${OBLIO_ISO_DAY:-$day}
+
+work=$(mktemp -d -p "$here/build" .iso-XXXX)     # on disk: the system is 2 GB, too much for some machines' memory
+mkdir -p "$out" "$work/in"
+trap 'docker run --rm -v "$work:/w" "$image" find /w -mindepth 1 -delete; rmdir "$work"' EXIT     # root's files: removed as root
+cp "$deb" "$work/in/"
+cp "${OBLIO_ISO_ARCHIVE_KEY:-$here/iso/oblio-archive-keyring.pgp}" "$work/in/archive.pgp"
+cache=()
+[ -z "${OBLIO_ISO_CACHE:-}" ] || { mkdir -p "$OBLIO_ISO_CACHE"; cache=(-v "$OBLIO_ISO_CACHE:/cache"); }
+
+docker run --rm --privileged --network=host -v "$here/iso:/iso:ro" -v "$work:/w" -v "$out:/out" "${cache[@]}" \
+    -e VERSION="$version" -e DAY="$day" -e OWNER="$(id -u):$(id -g)" \
+    -e ARCHIVE="${OBLIO_ISO_ARCHIVE:-https://oblio-os.github.io/oblio-archive/}" -e SERIAL="${OBLIO_ISO_SERIAL:-}" \
+    "$image" bash /iso/inside

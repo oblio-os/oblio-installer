@@ -204,6 +204,11 @@ remove_stick_parts() {
     done
     : > "$mnt/etc/machine-id"       # empty: a new one at the first start
     rm -f "$mnt/var/lib/dbus/machine-id" "$mnt/var/lib/systemd/random-seed" "$mnt/etc/resolv.conf"
+    # older sticks carried the build's apt settings, which switch off apt's check that Debian's lists are recent
+    rm -f "$mnt/etc/apt/apt.conf.d/99mmdebstrap"
+    # NVMe's two ids for this computer, made as Debian makes them (older sticks carried the machine they were built on)
+    rm -f "$mnt/etc/nvme/hostnqn" "$mnt/etc/nvme/hostid"
+    if in_system dpkg-query -W nvme-cli >/dev/null 2>&1; then in_system dpkg-reconfigure -f noninteractive nvme-cli >/dev/null 2>&1 || true; fi     # only matters for network storage
     local -a there
     mapfile -t there < <(in_system dpkg-query -Wf '${Package} ${db:Status-Status}\n' "${stick_packages[@]}" 2>/dev/null |
         awk '$2 == "installed" {print $1}')

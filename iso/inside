@@ -1,0 +1,115 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every name here is fixed and has no spaces; the single quotes are meant: what's in them runs later, elsewhere
+# shellcheck disable=SC2012,SC2016,SC2086
+# The part of iso/build that runs in the container.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+step() { echo "[$SECONDS s] $*"; }
+
+# every date in the result is the release's day, so the same release builds the same ISO again
+export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(date -u -d "$DAY" +%s)
+stamp=$(date -u -d "$DAY" +%Y%m%dT%H%M%SZ)
+main=http://snapshot.debian.org/archive/debian/$stamp
+sec=http://snapshot.debian.org/archive/debian-security/$stamp
+parts="main contrib non-free non-free-firmware"
+name=oblio-installer-$VERSION-amd64
+r=/w/root iso=/w/iso in=/w/in
+mkdir -p $iso/{live,boot/grub,.disk}
+
+step "tools, from Debian as it was on $DAY"
+# snapshot.debian.org keeps Debian's own signatures; only their "valid until" date has passed
+cat > /etc/apt/apt.conf.d/50build <<A
+Acquire::Check-Valid-Until "false";
+Acquire::Retries "8";
+A
+rm -f /etc/apt/sources.list.d/*
+echo "deb $main trixie main" > /etc/apt/sources.list
+apt-get -qq update
+apt-get -qq install -y --no-install-recommends ca-certificates mmdebstrap squashfs-tools xorriso mtools dosfstools >/dev/null
+
+step "gum, from the next Debian as it was on $DAY"
+# signed by Debian like everything else; apt checks the signature and the file. Only the download, nothing installed
+echo "deb $main forky main" > /etc/apt/sources.list.d/forky.list
+apt-get -qq update
+g=$(mktemp -d); chown _apt $g; (cd $g && apt-get -qq download gum/forky); mv $g/*.deb $in/
+rm /etc/apt/sources.list.d/forky.list
+
+step "the system"
+# Debian's normal base set (priority "important"), without ifupdown: oblio-core uses NetworkManager instead
+base=$(apt-cache dumpavail | awk -v RS= '/\nPriority: important\n/ {print $2}' | sort -u | grep -vx ifupdown | paste -sd' ')
+# gum and the installer are files here, not in an archive: they're installed from inside the new system, at the same
+# path, so the archive key's path in its settings works there too
+# (Oblio's archive is in the system's settings by now, from oblio-apt-source: the build's own line for it goes first)
+local=(--customize-hook='mkdir -p "$1/w" && cp -a /w/in "$1/w/" && sed -i "\\|$ARCHIVE|d" "$1/etc/apt/sources.list"' --customize-hook='chroot "$1" sh -c "apt-get -y install /w/in/*.deb"'
+    --customize-hook='rm -rf "$1/w"')
+hooks=()
+[ ! -d /cache ] || hooks=(--setup-hook='mkdir -p "$1"/var/cache/apt/archives' --setup-hook='sync-in /cache /var/cache/apt/archives'
+    "${local[@]}" --customize-hook='sync-out /var/cache/apt/archives /cache')
+[ -d /cache ] || hooks=("${local[@]}")
+# the base set without its recommendations, like Debian's installer (cron would bring a mail server); the rest with them
+mmdebstrap --variant=required --skip=essential/unlink "${hooks[@]}" \
+    --essential-hook='APT_CONFIG=$MMDEBSTRAP_APT_CONFIG apt-get --yes install --no-install-recommends -oDPkg::Chroot-Directory="$1" '"$base" \
+    --aptopt='APT::Install-Recommends "true"' --aptopt='Acquire::Check-Valid-Until "false"' --aptopt='Acquire::Retries "8"' \
+    --include=oblio-core,live-boot \
+    trixie $r "deb $main trixie $parts" "deb $main trixie-updates $parts" "deb $sec trixie-security $parts" \
+    "deb [signed-by=$in/archive.pgp] $ARCHIVE oblio-dev main" > /w/log 2>&1 || { tail -40 /w/log; exit 1; }
+
+step "the stick's own settings"
+echo oblio-stick > $r/etc/hostname
+# an installed system reads Debian's and Oblio's archives at their normal addresses
+rm -f $r/etc/apt/sources.list $r/etc/resolv.conf
+printf 'Types: deb\nURIs: http://deb.debian.org/debian/\nSuites: trixie trixie-updates\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://security.debian.org/debian-security/\nSuites: trixie-security\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' "$parts" "$parts" \
+    > $r/etc/apt/sources.list.d/debian.sources
+ttys=(getty@tty1); [ -z "$SERIAL" ] || ttys+=(serial-getty@ttyS0)
+for t in "${ttys[@]}"; do
+    mkdir -p $r/etc/systemd/system/$t.service.d
+    printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --noclear %%I $TERM\n' > $r/etc/systemd/system/$t.service.d/stick.conf
+done
+# empty, not "uninitialized": that would switch every default service on at the first start
+: > $r/etc/machine-id; rm -f $r/var/lib/dbus/machine-id
+# what only says when and where it was built: the lists of the build's archives, caches, logs
+rm -rf $r/var/cache/apt/archives/*.deb $r/var/cache/apt/*.bin $r/var/lib/apt/lists/* $r/var/cache/man/* \
+    $r/var/cache/ldconfig/aux-cache $r/var/log/*.log $r/var/log/apt/* $r/var/lib/systemd/random-seed \
+    $r/var/lib/oblio/updates
+# ids of the machine it was built on: the installer makes new ones for each computer
+# the build's own apt settings: they switch off apt's check that Debian's lists are recent (needed to build from an old
+# day), which no installed system may have
+rm -f $r/etc/apt/apt.conf.d/99mmdebstrap
+rm -f $r/etc/nvme/hostnqn $r/etc/nvme/hostid
+chroot $r dpkg-query -Wf '${Package} ${Version}\n' | sort > /w/packages
+
+step "squashfs"
+k=$(ls $r/boot/vmlinuz-* | tail -1)
+cp "$k" $iso/live/vmlinuz; cp "${k/vmlinuz/initrd.img}" $iso/live/initrd.img
+mksquashfs $r $iso/live/filesystem.squashfs -comp zstd -Xcompression-level 15 -b 1M -noappend -quiet -no-progress     # its dates: SOURCE_DATE_EPOCH
+
+step "boot files, all signed by Microsoft or Debian"
+echo "Oblio installer $VERSION" > $iso/.disk/info     # the signed GRUB looks for this file
+console="console=tty0"; serial=
+[ -z "$SERIAL" ] || { console="console=tty0 console=ttyS0,115200n8"
+    serial=$'serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial\n'; }
+cat > $iso/boot/grub/grub.cfg <<G
+${serial}set timeout=3
+menuentry "Install Oblio" {
+    linux /live/vmlinuz boot=live quiet $console
+    initrd /live/initrd.img
+}
+G
+e=/w/efi.img; rm -f $e; truncate -s 16M $e
+mkfs.vfat --invariant -i 0b110000 -n OBLIO_EFI $e >/dev/null
+b=/w/efi; mkdir -p $b
+cp $r/usr/lib/shim/shimx64.efi.signed $b/BOOTX64.EFI; cp $r/usr/lib/shim/mmx64.efi.signed $b/mmx64.efi
+cp $r/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed $b/grubx64.efi
+touch -d "@$SOURCE_DATE_EPOCH" $b/*
+mmd -i $e ::EFI ::EFI/BOOT; mcopy -m -i $e $b/* ::EFI/BOOT/
+find $iso -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+
+step "iso"
+xorriso -as mkisofs -quiet -r -V OBLIO -iso-level 3 -o /w/$name.iso -partition_offset 16 \
+    -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B $e -appended_part_as_gpt \
+    -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot $iso 2>&1 | grep -v "^$" || true
+
+cd /w; sha256sum $name.iso > $name.iso.sha256; mv packages $name.packages
+cp $name.iso $name.iso.sha256 $name.packages /out/; chown "$OWNER" /out/$name.*
+step "done: $(wc -l < /w/$name.packages) packages, $(du -m /w/$name.iso | cut -f1) MB, $(cut -c1-16 $name.iso.sha256)"
