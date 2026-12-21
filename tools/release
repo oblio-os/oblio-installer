@@ -38,9 +38,12 @@ sha256sum "${files[@]}" > SHA256SUMS
     echo "Debian 13 as it was on $day, Oblio's packages from its archive, and this repository at $tag."
     echo "The source of everything on the ISO is in the \`source.tar.part\` files: \`cat $name-source.tar.part* | tar -x\`."
     echo
-    echo "**Check your download** (Oblio's archive key, fingerprint \`0C2D 4988 F252 36E4 9F1E 1ECD 6E4D 1AEB 58A4 B43C\`):"
+    echo "**Check your download**, in the folder where the ISO is ([step by step](https://github.com/oblio-os/oblio-installer#download-it)):"
     echo
     echo '```'
+    echo "curl -O https://oblio-os.github.io/oblio-archive/oblio-archive-keyring.asc"
+    echo "gpg --import oblio-archive-keyring.asc"
+    echo "gpg --fingerprint \"Oblio Archive Key\"      # must be 0C2D 4988 F252 36E4 9F1E  1ECD 6E4D 1AEB 58A4 B43C"
     echo "curl -O https://oblio-os.github.io/oblio-archive/installer/SHA256SUMS -O https://oblio-os.github.io/oblio-archive/installer/SHA256SUMS.sign"
     echo "gpg --verify SHA256SUMS.sign SHA256SUMS"
     echo "sha256sum --check --ignore-missing SHA256SUMS"

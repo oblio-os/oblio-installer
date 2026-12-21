@@ -14,9 +14,10 @@ From [Releases](https://github.com/oblio-os/oblio-installer/releases): `oblio-in
 release is named by its date and holds Debian 13 as it was that day.
 
 **Check your download.** Oblio's archive vouches for every release with its key, so you know the ISO is the one
-built here, unchanged:
+built here, unchanged. In a terminal, in the folder where the ISO is:
 
 ```sh
+cd ~/Downloads                                # or wherever you saved the ISO
 curl -O https://oblio-os.github.io/oblio-archive/oblio-archive-keyring.asc
 gpg --import oblio-archive-keyring.asc       # shows: Oblio Archive Key
 gpg --fingerprint "Oblio Archive Key"         # must be 0C2D 4988 F252 36E4 9F1E  1ECD 6E4D 1AEB 58A4 B43C
