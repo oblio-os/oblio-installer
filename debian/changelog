@@ -1,3 +1,17 @@
+oblio-installer (2026.12.22) oblio-dev; urgency=medium
+
+  * Installs Oblio 0.4.1.
+  * Another system on the computer (Windows) is in the boot menu too, and
+    the installer checks that it is.
+  * locate finds files from the first day, not only after the first night.
+  * Debian's packages come over https: the network sees that this computer
+    updates, not which packages.
+  * The stick no longer shows "error: file '/boot/' not found" before its
+    menu: a small menu in its EFI partition leads GRUB to the ISO, as on
+    Debian's own ISOs.
+
+ -- tudorblank <118472364+tudorblank@users.noreply.github.com>  Tue, 22 Dec 2026 00:30:00 +0000
+
 oblio-installer (2026.12.21) oblio-dev; urgency=medium
 
   * First release with its ISO. Named by its date from now on: the ISO holds

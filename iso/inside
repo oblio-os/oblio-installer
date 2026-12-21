@@ -101,8 +101,11 @@ mkfs.vfat --invariant -i 0b110000 -n OBLIO_EFI $e >/dev/null
 b=/w/efi; mkdir -p $b
 cp $r/usr/lib/shim/shimx64.efi.signed $b/BOOTX64.EFI; cp $r/usr/lib/shim/mmx64.efi.signed $b/mmx64.efi
 cp $r/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed $b/grubx64.efi
-touch -d "@$SOURCE_DATE_EPOCH" $b/*
-mmd -i $e ::EFI ::EFI/BOOT; mcopy -m -i $e $b/* ::EFI/BOOT/
+# the signed GRUB first looks for /boot/grub where it started, here: without it, it prints "file '/boot/' not found"
+# before finding the ISO by itself. As Debian's own ISOs do, this small menu sends it to the ISO's
+printf 'search --file --set=root /.disk/info\nset prefix=($root)/boot/grub\nsource $prefix/grub.cfg\n' > /w/efi-grub.cfg
+touch -d "@$SOURCE_DATE_EPOCH" $b/* /w/efi-grub.cfg
+mmd -i $e ::EFI ::EFI/BOOT ::boot ::boot/grub; mcopy -m -i $e $b/* ::EFI/BOOT/; mcopy -m -i $e /w/efi-grub.cfg ::boot/grub/grub.cfg
 find $iso -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 
 step "iso"
