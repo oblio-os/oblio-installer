@@ -1,3 +1,14 @@
+oblio-installer (2026.12.21) oblio-dev; urgency=medium
+
+  * First release with its ISO. Named by its date from now on: the ISO holds
+    Debian 13 as it was that day, and carries the source of everything on it.
+  * The USB stick it runs from is never offered as a disk, a Ventoy stick
+    included.
+  * Waits up to 15 seconds for the network to finish starting.
+  * Each computer gets its own NVMe ids, and no build settings in apt.
+
+ -- tudorblank <118472364+tudorblank@users.noreply.github.com>  Mon, 21 Dec 2026 15:00:00 +0000
+
 oblio-installer (0.1) oblio-dev; urgency=medium
 
   * First version: installs Oblio from its USB stick, on a whole disk, in its
