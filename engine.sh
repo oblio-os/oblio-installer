@@ -406,7 +406,33 @@ install_boot() {
         cp "$mnt/boot/efi/EFI/oblio/grub.cfg" "$mnt/boot/efi/EFI/BOOT/grub.cfg"
     fi
     echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean $keep" | in_system debconf-set-selections
+    show_other_systems
     in_system update-grub
+}
+
+# Windows or another Linux on this computer gets its line in the boot menu. Debian's GRUB looks for other systems only
+# when told to; Debian's own installer tells it when it finds one, and so does this. In a file of Oblio's own, which
+# Debian's updates never touch (an edit of /etc/default/grub could make one of them ask about it). The stick doesn't count
+others_found=no
+show_other_systems() {
+    local stick line dev
+    local -a names=()
+    stick=$(stick_disk)
+    while IFS= read -r line; do
+        dev=${line%%:*}; dev=${dev%%@*}
+        [[ -n $stick && /dev/$(lsblk -dno PKNAME "$dev" 2>/dev/null) == "$stick" ]] && continue
+        names+=("$(cut -d: -f2 <<< "$line")")
+    done < <(in_system os-prober 2>/dev/null)
+    (( ${#names[@]} > 0 )) || return 0
+    others_found=yes
+    echo "In the boot menu too: $(printf '%s, ' "${names[@]}" | sed 's/, $//')"
+    mkdir -p "$mnt/etc/default/grub.d"
+    cat > "$mnt/etc/default/grub.d/oblio-other-systems.cfg" <<'EOF'
+# Written by Oblio's installer, which found another system on this computer (Windows, another Linux): GRUB looks for
+# it at every update and lists it in the boot menu. Debian leaves this off unless told to; its own installer turns it
+# on the same way. Delete this file (then: sudo update-grub) to leave other systems out of the menu.
+GRUB_DISABLE_OS_PROBER=false
+EOF
 }
 
 setup_snapshots() {
@@ -426,6 +452,8 @@ check_result() {
         [[ -s $mnt/boot/efi/$f ]] || wrong+=("$f is missing")
     done
     grep -q "vmlinuz-$kernel .*subvol=@" "$mnt/boot/grub/grub.cfg" || wrong+=("the boot menu doesn't start kernel $kernel")
+    [[ $others_found == no ]] || grep -q "^menuentry .*osprober" "$mnt/boot/grub/grub.cfg" ||
+        wrong+=("the other system found on this computer isn't in the boot menu")
     in_system lsinitramfs "/boot/initrd.img-$kernel" > /run/oblio-initramfs || wrong+=("the startup files can't be read")
     ! grep -q "scripts/live" /run/oblio-initramfs || wrong+=("the startup files are still the stick's")
     if [[ $ENCRYPT == yes ]]; then
@@ -442,6 +470,11 @@ check_result() {
 
 finish() {
     msg "Finishing"
+    # locate works from the first start: systemd's daily timer only runs the next night. The options are oblio-core's
+    # own for that timer (plocate-updatedb.service.d/oblio.conf)
+    if [[ -x $mnt/usr/sbin/updatedb.plocate ]]; then
+        in_system /usr/sbin/updatedb.plocate --prune-bind-mounts no --add-prunepaths /.snapshots || warn "locate's index wasn't made: it will be the next night"
+    fi
     rm "$mnt/usr/sbin/policy-rc.d"
     install -m600 "$log" "$mnt/var/log/oblio-install.log"
     find "$mnt/boot" -type f ! -name "vmlinuz-*" ! -name "initrd.img-*" -exec sha256sum {} + >> /run/oblio-boot-files

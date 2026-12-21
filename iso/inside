@@ -59,7 +59,7 @@ step "the stick's own settings"
 echo oblio-stick > $r/etc/hostname
 # an installed system reads Debian's and Oblio's archives at their normal addresses
 rm -f $r/etc/apt/sources.list $r/etc/resolv.conf
-printf 'Types: deb\nURIs: http://deb.debian.org/debian/\nSuites: trixie trixie-updates\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://security.debian.org/debian-security/\nSuites: trixie-security\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' "$parts" "$parts" \
+printf 'Types: deb\nURIs: https://deb.debian.org/debian/\nSuites: trixie trixie-updates\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: https://security.debian.org/debian-security/\nSuites: trixie-security\nComponents: %s\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' "$parts" "$parts" \
     > $r/etc/apt/sources.list.d/debian.sources
 ttys=(getty@tty1); [ -z "$SERIAL" ] || ttys+=(serial-getty@ttyS0)
 for t in "${ttys[@]}"; do
