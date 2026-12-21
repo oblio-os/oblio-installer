@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The source code of everything on an ISO, after iso/build: whoever hands out the ISO must offer it.
+#   iso/source     -> build/oblio-installer-VERSION-source.tar.partN and its list (what's in it, from where)
+#
+# For every package on the ISO (its .packages list): Debian's source package for exactly that version, and the sources
+# it was built with (Debian's "Built-Using": the kernel behind its signed copy, the libraries inside gum). apt fetches
+# them from snapshot.debian.org and checks them against Debian's signed lists. Oblio's own: from their git tags.
+# One missing and it stops. The tar is cut into parts under 1.5 GB (GitHub's limit is 2 GiB a file):
+#   cat oblio-installer-VERSION-source.tar.part* | tar -x
+# OBLIO_ISO_OUT=FOLDER: where the ISO and its list are, and the source goes (default build/)
+
+set -euo pipefail
+
+image=debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+here=$(cd "$(dirname "$0")/.." && pwd)
+out=${OBLIO_ISO_OUT:-$here/build}
+version=$(sed -n '1s/^oblio-installer (\(.*\)).*/\1/p' "$here/debian/changelog")
+list=$out/oblio-installer-$version-amd64.packages
+[ -f "$list" ] || { echo "iso/source: no $list: run iso/build first" >&2; exit 1; }
+day=$(sed -n 's/^# debian: //p' "$list")
+[ -n "$day" ] || { echo "iso/source: $list doesn't say which day's Debian it holds" >&2; exit 1; }
+
+work=$(mktemp -d -p "$here/build" .source-XXXX)     # on disk: about 2 GB
+trap 'docker run --rm -v "$work:/w" "$image" find /w -mindepth 1 -delete; rmdir "$work"' EXIT
+docker run --rm --network=host -v "$here:/src:ro" -v "$work:/w" -v "$out:/out" \
+    -e VERSION="$version" -e DAY="$day" -e OWNER="$(id -u):$(id -g)" "$image" bash /src/iso/source-inside

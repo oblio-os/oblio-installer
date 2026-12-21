@@ -77,7 +77,7 @@ rm -rf $r/var/cache/apt/archives/*.deb $r/var/cache/apt/*.bin $r/var/lib/apt/lis
 # day), which no installed system may have
 rm -f $r/etc/apt/apt.conf.d/99mmdebstrap
 rm -f $r/etc/nvme/hostnqn $r/etc/nvme/hostid
-chroot $r dpkg-query -Wf '${Package} ${Version}\n' | sort > /w/packages
+{ echo "# debian: $DAY"; chroot $r dpkg-query -Wf '${Package} ${Version}\n' | sort; } > /w/packages
 
 step "squashfs"
 k=$(ls $r/boot/vmlinuz-* | tail -1)
@@ -112,4 +112,4 @@ xorriso -as mkisofs -quiet -r -V OBLIO -iso-level 3 -o /w/$name.iso -partition_o
 
 cd /w; sha256sum $name.iso > $name.iso.sha256; mv packages $name.packages
 cp $name.iso $name.iso.sha256 $name.packages /out/; chown "$OWNER" /out/$name.*
-step "done: $(wc -l < /w/$name.packages) packages, $(du -m /w/$name.iso | cut -f1) MB, $(cut -c1-16 $name.iso.sha256)"
+step "done: $(grep -vc "^#" /w/$name.packages) packages, $(du -m /w/$name.iso | cut -f1) MB, $(cut -c1-16 $name.iso.sha256)"

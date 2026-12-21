@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Publishes the GitHub release for a tag, after tools/deb-build, iso/build and iso/source: the ISO, its package list,
+# its source, their checksums, and the lines that let oblio-archive vouch for them (its file "installers").
+#   tools/release TAG          (run by CI when a tag is pushed; needs gh and GH_TOKEN)
+#   tools/release --check TAG  only check the tag (before building)
+#
+# A release is named by its date: the tag is v + the version in debian/changelog, and the version is a date
+# (2026.12.22) that isn't in the future. Marked as a pre-release until Oblio 1.
+
+set -euo pipefail
+
+die() { echo "release: $*" >&2; exit 1; }
+
+check=; [ "${1:-}" != --check ] || { check=1; shift; }
+tag=${1:?usage: tools/release [--check] TAG}
+here=$(cd "$(dirname "$0")/.." && pwd)
+version=$(sed -n '1s/^oblio-installer (\(.*\)).*/\1/p' "$here/debian/changelog")
+
+[ "$tag" = "v$version" ] || die "tag $tag does not match debian/changelog: version $version needs tag v$version"
+[[ $version =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})$ ]] || die "version $version is not a date like 2026.12.22"
+day="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
+date -u -d "$day" >/dev/null 2>&1 || die "version $version is not a real date"
+[[ ! $day > $(date -u +%F) ]] || die "version $version is in the future: Debian as it was that day doesn't exist yet"
+[ -z "$check" ] || { echo "tag $tag: fine"; exit 0; }
+
+cd "$here/build"
+name=oblio-installer-$version
+files=("$name-amd64.iso" "$name-amd64.packages" "$name-source.list" "$name"-source.tar.part*)
+for f in "${files[@]}"; do [ -f "$f" ] || die "missing $f: run iso/build and iso/source first"; done
+grep -q "^# debian: $day$" "$name-amd64.packages" || die "$name-amd64.packages isn't Debian as on $day"
+
+sha256sum "${files[@]}" > SHA256SUMS
+{
+    echo "**Development preview.** Oblio has no desktop yet: this installs its base system, with a text login."
+    echo
+    echo "Debian 13 as it was on $day, Oblio's packages from its archive, and this repository at $tag."
+    echo "The source of everything on the ISO is in the \`source.tar.part\` files: \`cat $name-source.tar.part* | tar -x\`."
+    echo
+    echo "**Check your download** (Oblio's archive key, fingerprint \`0C2D 4988 F252 36E4 9F1E 1ECD 6E4D 1AEB 58A4 B43C\`):"
+    echo
+    echo '```'
+    echo "curl -O https://oblio-os.github.io/oblio-archive/installer/SHA256SUMS -O https://oblio-os.github.io/oblio-archive/installer/SHA256SUMS.sign"
+    echo "gpg --verify SHA256SUMS.sign SHA256SUMS"
+    echo "sha256sum --check --ignore-missing SHA256SUMS"
+    echo '```'
+    echo
+    echo "The signed list is there once Oblio's archive vouches for this release. For it, these lines go into oblio-archive's \`installers\`:"
+    echo
+    echo '```'
+    for f in "${files[@]}"; do echo "oblio-installer $version $f $(sha256sum < "$f" | cut -d' ' -f1)"; done
+    echo '```'
+} > notes.md
+
+gh release create "$tag" --verify-tag --prerelease --title "Oblio installer $version" --notes-file notes.md \
+    "${files[@]}" SHA256SUMS

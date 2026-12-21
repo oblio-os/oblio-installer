@@ -1,0 +1,83 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every name here is fixed and has no spaces
+# shellcheck disable=SC2012,SC2046,SC2086
+# The part of iso/source that runs in the container.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+step() { echo "[$SECONDS s] $*"; }
+export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(date -u -d "$DAY" +%s)
+stamp=$(date -u -d "$DAY" +%Y%m%dT%H%M%SZ)
+main=http://snapshot.debian.org/archive/debian/$stamp
+sec=http://snapshot.debian.org/archive/debian-security/$stamp
+parts="main contrib non-free non-free-firmware"
+name=oblio-installer-$VERSION
+list=/out/$name-amd64.packages
+
+step "Debian's lists as they were on $DAY, with their sources"
+printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "8";\n' > /etc/apt/apt.conf.d/50build
+rm -f /etc/apt/sources.list.d/*
+for kind in deb deb-src; do
+    echo "$kind $main trixie $parts"; echo "$kind $main trixie-updates $parts"; echo "$kind $sec trixie-security $parts"
+    echo "$kind $main forky main"
+done > /etc/apt/sources.list
+apt-get -qq update
+apt-get -qq install -y --no-install-recommends git ca-certificates >/dev/null
+
+step "which sources"
+# each package on the ISO: its source, and what it was built with. Oblio's own come from git below
+grep -v '^#\|^oblio-' "$list" > /w/debian-packages
+# all at once: each package's record, for exactly its version
+apt-cache show $(awk '{print $1"="$2}' /w/debian-packages) > /w/records 2>/w/err || { cat /w/err >&2; exit 1; }
+found=$(awk -v RS= 'END {print NR}' /w/records)
+[ "$found" = "$(wc -l < /w/debian-packages)" ] || { echo "found $found of $(wc -l < /w/debian-packages) packages in Debian" >&2; exit 1; }
+# its source (Source: name, or name (version) when it differs), and what it was built with ("Built-Using: a (= 1), b (= 2)")
+awk -v RS= -F'\n' '{
+    pkg = ""; ver = ""; src = ""; bu = ""
+    for (i = 1; i <= NF; i++) {
+        if ($i ~ /^Package: /) pkg = substr($i, 10)
+        else if ($i ~ /^Version: /) ver = substr($i, 10)
+        else if ($i ~ /^Source: /) src = substr($i, 9)
+        else if ($i ~ /^Built-Using: /) bu = substr($i, 14)
+    }
+    if (src == "") print pkg, ver
+    else if (match(src, / \(.*\)$/)) print substr(src, 1, RSTART - 1), substr(src, RSTART + 2, RLENGTH - 3)
+    else print src, ver
+    n = split(bu, parts, ",")
+    for (j = 1; j <= n; j++) if (match(parts[j], /[^ ]+ \(= [^)]+\)/)) {
+        x = substr(parts[j], RSTART, RLENGTH); sub(/ \(= /, " ", x); sub(/\)$/, "", x); print x
+    }
+}' /w/records | sort -u > /w/wanted
+echo "$(wc -l < /w/wanted) source packages"
+
+step "downloading them (apt checks each file against Debian's signed lists)"
+mkdir -p /w/s/debian; cd /w/s/debian; chown _apt .
+failed=0
+while read -r src ver; do
+    apt-get -qq --download-only source "$src=$ver" > /dev/null 2>&1 || { echo "MISSING: $src $ver" >&2; failed=1; }
+done < /w/wanted
+[ $failed = 0 ] || { echo "some sources are missing: stopping" >&2; exit 1; }
+
+step "Oblio's own, from their git tags"
+mkdir -p /w/s/oblio
+git config --global --add safe.directory /src     # this repository, owned by the user outside the container
+grep '^oblio-' "$list" | while read -r pkg ver; do
+    case $pkg in oblio-installer) repo=oblio-installer ;; *) repo=oblio-core ;; esac
+    echo "$repo $ver"
+done | sort -u | while read -r repo ver; do
+    if [ "$repo" = oblio-installer ]; then git -C /src archive --format=tar --prefix="$repo-$ver/" HEAD > "/w/s/oblio/$repo-$ver.tar"
+    else git clone -q --depth 1 --branch "v$ver" "https://github.com/oblio-os/$repo" "/w/g-$repo"
+        git -C "/w/g-$repo" archive --format=tar --prefix="$repo-$ver/" HEAD > "/w/s/oblio/$repo-$ver.tar"; fi
+done
+
+step "the list and the tar"
+cd /w/s
+{ echo "# The source code of everything on $name-amd64.iso. Debian's: from snapshot.debian.org as on $DAY, each file"
+  echo "# checked against Debian's signed lists. Oblio's: git archive of each repository at its tag."
+  echo "# source version"; cat /w/wanted; ls oblio; } > SOURCES
+find . -type f | sort > /w/files
+tar --create --file=- --no-recursion --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
+    --format=gnu --verbatim-files-from --files-from=/w/files | split -b 1500M -d -a 1 --numeric-suffixes=1 - "/w/$name-source.tar.part"
+cp SOURCES "/w/$name-source.list"
+cp /w/$name-source.* /out/; chown "$OWNER" /out/$name-source.*
+step "done: $(wc -l < /w/wanted) source packages, $(cat /w/$name-source.tar.part* | wc -c | awk '{printf "%.0f MB", $1/1e6}') in $(ls /w/$name-source.tar.part* | wc -l) part(s)"

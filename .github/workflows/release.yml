@@ -1,0 +1,36 @@
+# A tag v2026.12.22: build the installer's package, the ISO and its source, then publish them as a pre-release.
+# The tag must match debian/changelog (tools/release). The archive key isn't here: oblio-archive vouches for the
+# files afterwards, once their lines are added to its "installers".
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag
+        run: tools/release --check "$GITHUB_REF_NAME"
+      - name: Build the package
+        run: tools/deb-build
+      - name: Build the ISO
+        run: iso/build
+      - name: Download its source
+        run: iso/source
+      - name: Publish
+        run: tools/release "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
