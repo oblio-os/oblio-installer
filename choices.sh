@@ -43,7 +43,7 @@ list_parts() {
     echo "firmware-updates|Firmware updates for laptops and docks and other devices (fwupd)"
     echo "controllers|Game controllers and VR headsets"
     echo "tablets|Drawing tablets"
-    echo "devtools|Tools for building software (compilers and git)"
+    echo "devtools|Tools for building software (C and C++ and Python and Rust)"
 }
 
 # the NVIDIA cards in here as "0x2684", and whether Debian's driver knows them
