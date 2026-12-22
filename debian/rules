@@ -1,6 +1,11 @@
 #!/usr/bin/make -f
+include /usr/share/dpkg/pkg-info.mk
 %:
 	dh $@
 
 execute_after_dh_install:
 	install -Dm644 stick/autostart.sh debian/oblio-installer/etc/profile.d/oblio-installer.sh
+
+# every file gets the changelog's date, not only the newer ones: any copy of the source builds the same package
+execute_before_dh_builddeb:
+	find debian/oblio-installer -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} +

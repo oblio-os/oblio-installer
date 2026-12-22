@@ -82,7 +82,10 @@ rm -f $r/etc/nvme/hostnqn $r/etc/nvme/hostid
 step "squashfs"
 k=$(ls $r/boot/vmlinuz-* | tail -1)
 cp "$k" $iso/live/vmlinuz; cp "${k/vmlinuz/initrd.img}" $iso/live/initrd.img
-mksquashfs $r $iso/live/filesystem.squashfs -comp zstd -Xcompression-level 15 -b 1M -noappend -quiet -no-progress     # its dates: SOURCE_DATE_EPOCH
+# every file gets the release's date, whatever date it had (a git archive, a working folder, a download cache): any copy
+# of this repository builds the same ISO. (mksquashfs refuses its date options while SOURCE_DATE_EPOCH is set.)
+env -u SOURCE_DATE_EPOCH mksquashfs $r $iso/live/filesystem.squashfs -comp zstd -Xcompression-level 15 -b 1M -noappend -quiet -no-progress \
+    -all-time "$SOURCE_DATE_EPOCH" -mkfs-time "$SOURCE_DATE_EPOCH"
 
 step "boot files, all signed by Microsoft or Debian"
 echo "Oblio installer $VERSION" > $iso/.disk/info     # the signed GRUB looks for this file
