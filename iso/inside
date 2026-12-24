@@ -53,7 +53,7 @@ mmdebstrap --variant=required --skip=essential/unlink "${hooks[@]}" \
     --aptopt='APT::Install-Recommends "true"' --aptopt='Acquire::Check-Valid-Until "false"' --aptopt='Acquire::Retries "8"' \
     --include=oblio-core,live-boot \
     trixie $r "deb $main trixie $parts" "deb $main trixie-updates $parts" "deb $sec trixie-security $parts" \
-    "deb [signed-by=$in/archive.pgp] $ARCHIVE oblio-dev main" > /w/log 2>&1 || { tail -40 /w/log; exit 1; }
+    "deb [signed-by=$in/archive.pgp] $ARCHIVE oblio-stable main" > /w/log 2>&1 || { tail -40 /w/log; exit 1; }
 
 step "the stick's own settings"
 echo oblio-stick > $r/etc/hostname

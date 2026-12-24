@@ -6,7 +6,7 @@
 #
 # What goes on it, all checked by apt against its publisher's signature:
 #   Debian 13, as it was on the release's date (snapshot.debian.org); for a version that isn't a date, as it is today
-#   Oblio's system packages, from Oblio's signed archive (channel oblio-dev)
+#   Oblio's system packages, from Oblio's signed archive (channel oblio-stable)
 #   this repository's installer package, from build/
 #   gum, from the next Debian, as it was that day: it lives on the stick only
 #
