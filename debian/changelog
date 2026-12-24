@@ -1,3 +1,10 @@
+oblio-installer (2026.12.24) oblio-dev; urgency=medium
+
+  * Installs Oblio 0.4.2: updates come from the stable channel only, and
+    "oblio-next on" gets you the newest work, with the desktop.
+
+ -- tudorblank <118472364+tudorblank@users.noreply.github.com>  Thu, 24 Dec 2026 15:00:00 +0000
+
 oblio-installer (2026.12.22) oblio-dev; urgency=medium
 
   * Installs Oblio 0.4.1.

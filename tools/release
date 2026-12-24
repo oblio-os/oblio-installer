@@ -33,7 +33,7 @@ grep -q "^# debian: $day$" "$name-amd64.packages" || die "$name-amd64.packages i
 
 sha256sum "${files[@]}" > SHA256SUMS
 {
-    echo "**Development preview.** Oblio has no desktop yet: this installs its base system, with a text login."
+    echo "**Development preview.** This installs Oblio's base system, with a text login. The desktop isn't stable yet: \"oblio-next on\" adds it."
     echo
     echo "Debian 13 as it was on $day, Oblio's packages from its archive, and this repository at $tag."
     echo "The source of everything on the ISO is in the \`source.tar.part\` files: \`cat $name-source.tar.part* | tar -x\`."

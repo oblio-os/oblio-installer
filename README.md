@@ -3,7 +3,8 @@
 Everything it takes to put Oblio on a computer: the ISO (download it, or build it yourself), getting it onto a USB
 stick, and the installer on that stick.
 
-**Development preview.** Oblio has no desktop yet: what this installs is its base system, with a text login.
+**Development preview.** This installs Oblio's base system, with a text login. The desktop isn't stable yet, so it's
+something you [add yourself](#4-the-desktop-if-you-want-it).
 Only for trying it out, on a computer whose disk you can spare.
 
 ## 1. The ISO
@@ -98,6 +99,17 @@ the restart a blue screen asks for it, once: `Enroll MOK`, `Continue`, `Yes`, th
 **After the first start**, get the newest updates: `sudo oblio-update`. If something goes wrong, the installer stops and says
 what; the details are in `/var/log/oblio-install.log`. Trying again is safe: an install that was cut short is
 cleaned up by the next one.
+
+## 4. The desktop, if you want it
+
+It's a work in progress and can break at any time. On the installed system, with internet:
+
+```sh
+oblio-next on       # follow Oblio's newest work, and install the desktop with a terminal, a file manager and Firefox
+oblio-desktop       # start it, from the text screen
+```
+
+`oblio-next update` gets the newest version, and `oblio-next off` takes the desktop away and brings you back to stable.
 
 ## How it's made
 
